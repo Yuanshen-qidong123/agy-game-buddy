@@ -9,6 +9,7 @@ Modes:
   --wait-change               Do not grab: wait until peek.jpg changes, then exit.
                               Exit code 0 = new picture, 3 = timeout. Used by the
                               agent skill to re-arm its watch loop.
+  --once                      Grab once, save, and exit (console "capture now" button).
 
 The hotkey is read through user32.GetAsyncKeyState, which polls the system-wide key
 state, so games that swallow keys cannot block it.
@@ -33,6 +34,7 @@ except ImportError:  # non-Windows
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT = PLUGIN_ROOT / "peek.jpg"
+PID_FILE = PLUGIN_ROOT / "daemon.pid"
 MAX_LONG_SIDE = 1280
 JPEG_QUALITY = 85
 DIFF_SIZE = (64, 36)
@@ -126,6 +128,22 @@ def beep(no_beep: bool) -> None:
         pass
 
 
+def write_pid_file() -> None:
+    """Let console_server.py see daemons started from a .bat file too."""
+    try:
+        PID_FILE.write_text(str(os.getpid()), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def clear_pid_file() -> None:
+    try:
+        if PID_FILE.exists() and PID_FILE.read_text(encoding="utf-8").strip() == str(os.getpid()):
+            PID_FILE.unlink()
+    except OSError:
+        pass
+
+
 def run_hotkey(args: argparse.Namespace, out_path: Path, vk: int, key_label: str) -> int:
     if sys.platform != "win32":
         print("[peek] 热键模式只支持 Windows。", file=sys.stderr)
@@ -135,6 +153,7 @@ def run_hotkey(args: argparse.Namespace, out_path: Path, vk: int, key_label: str
     was_down = bool(user32.GetAsyncKeyState(vk) & 0x8000)
     print(f"[peek] 热键模式：按 {key_label} 截图，Ctrl+C 退出。输出 -> {out_path}", flush=True)
 
+    write_pid_file()
     count = 0
     try:
         while True:
@@ -157,6 +176,8 @@ def run_hotkey(args: argparse.Namespace, out_path: Path, vk: int, key_label: str
     except KeyboardInterrupt:
         print("\n[peek] 已停止。")
         return 0
+    finally:
+        clear_pid_file()
 
 
 def run_auto(args: argparse.Namespace, out_path: Path) -> int:
@@ -165,6 +186,7 @@ def run_auto(args: argparse.Namespace, out_path: Path) -> int:
     if args.min_change > 0:
         print(f"[peek] 画面差异阈值 {args.min_change:g}（0-255），几乎没变时跳过写盘。", flush=True)
 
+    write_pid_file()
     count = 0
     previous = None
     try:
@@ -202,6 +224,8 @@ def run_auto(args: argparse.Namespace, out_path: Path) -> int:
     except KeyboardInterrupt:
         print("\n[peek] 已停止。")
         return 0
+    finally:
+        clear_pid_file()
 
 
 def _read_marker(marker: Path) -> float | None:
@@ -278,8 +302,20 @@ def main(argv=None) -> int:
         help="不截屏：等 peek.jpg 更新后退出（0=已更新，3=超时），给技能续挂监听用。",
     )
     parser.add_argument("--timeout", type=float, default=60.0, help="--wait-change 的等待秒数（默认 60）。")
+    parser.add_argument("--once", action="store_true", help="只抓一帧保存后立刻退出（控制台“立即截一帧测试”用）。")
     args = parser.parse_args(argv)
     args.out = args.out.expanduser()
+
+    if args.once:
+        try:
+            image = grab_screen(args.all)
+            save_jpeg(image, args.out)
+        except Exception as exc:
+            print(f"[peek] 截屏失败: {exc}", file=sys.stderr)
+            return 1
+        beep(args.no_beep)
+        print(f"[peek] 已保存 {args.out} ({image.width}x{image.height})")
+        return 0
 
     if args.wait_change:
         return run_wait(args.out, max(1.0, args.timeout))

@@ -1,5 +1,8 @@
 peek.jpg
 *.seen
+config.json
+daemon.log
+daemon.pid
 outputs/
 __pycache__/
 *.pyc
