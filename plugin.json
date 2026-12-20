@@ -1,0 +1,12 @@
+{
+  "name": "agy-game-buddy",
+  "displayName": "AGY 游戏陪玩 · Game Buddy",
+  "version": "0.1.0",
+  "author": "agy-game-buddy contributors",
+  "description": "反重力（Antigravity）游戏陪玩插件：后台热键或定时截屏，AI 自动读图点评、支招吐槽，可按需本地 TTS 语音播报，纯文字也完全可用。",
+  "suggestedPrompts": [
+    "陪玩待机",
+    "看看我打的游戏",
+    "关掉语音，用文字陪我打游戏"
+  ]
+}
